@@ -103,7 +103,7 @@ DD.config = {
    "pathB": "#EAD3A6",
    "edge": "#CDB184",
    "lane": "#FFF3D6",
-   "ambient": "fx_seed",
+   "ambient": "",
    "props": [
     {
      "sprite": "village_house_0",
@@ -317,7 +317,7 @@ DD.config = {
    "pathB": "#E9D39F",
    "edge": "#CDB676",
    "lane": "#FFF6DA",
-   "ambient": "fx_seed",
+   "ambient": "",
    "props": [
     {
      "sprite": "meadow_tree",

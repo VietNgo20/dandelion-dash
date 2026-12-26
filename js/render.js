@@ -341,7 +341,7 @@ DD.Renderer = function (canvas, art, cfg) {
     for (const p of parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= p.g * dt; p.z += p.vz * dt; const q = p.life / p.ttl, z = Math.max(-2, p.z), s = S(z); spr(p.name, PX(p.x, z, s), PY(Math.max(0, p.y), s), U * p.k * s * (p.name === 'fx_puff' ? 0.6 + q : 1 - q * 0.4), { mid: true, a: (1 - q) * (p.name === 'fx_puff' ? 0.8 : 1), rot: p.name === 'fx_puff' ? 0 : p.rot + p.life * 3 }); }
 
     const amb = places[last.area].ambient;                    // drifting seeds, leaves or sparkles
-    for (const m of motes) {
+    if (amb) for (const m of motes) {
       m.x -= dt * (0.02 + bend * 0.03) * m.s; m.y += dt * (run ? 0.035 : 0.018) * m.s; if (m.y > 1) { m.y = -0.05; m.x = Math.random(); } m.x = (m.x + 1) % 1;
       spr(amb, m.x * W + Math.sin(R.clock + m.p) * 16, m.y * H * 0.9, (20 * m.s + 6) * (last.area === MINE ? 0.8 : amb === 'fx_glow' ? 1.7 : 1), amb === 'fx_glow' ? { mid: true, a: (last.area === MINE ? 0.4 : 1) * (0.5 + 0.5 * Math.sin(R.clock * 2.2 + m.p * 3)) } : { mid: true, a: 0.75, rot: Math.sin(R.clock * 1.4 + m.p) * 0.5 });
     }

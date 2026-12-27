@@ -100,23 +100,24 @@ DD.Renderer = function (canvas, art, cfg) {
     [[0.34, 0.62, 0.46, -0.3], [0.7, 0.4, 0.38, 0.4], [0.28, 0.24, 0.28, 0.2]].forEach(([x, y, s, r], i) => pic(art[fx.sprites[i % fx.sprites.length]], w * x, h * y, w * s * (fx.ribbon ? 0.75 : 1), fx.spin ? r : 0));
   };
 
-  // ----- running trails: bits streaming back past the camera, and ribbons laid along the path just run -----
+  // ----- running trails: small bits kicked up behind the heels, and a narrow ribbon along the path just run. M.trails scales them all -----
+  const TR = Object.assign({ size: 1, spread: 1, lift: 1, life: 1, drift: 1, ribbon: 1, length: 1 }, M.trails), TAIL = 3.2 * TR.length;
   let wake = [], path = [], wakeT = 0, ribbonD = 0;
   function trail(dt, x, y, z0, speed, on) {
     const fx = look.trail && look.trail.fx; ribbonD += speed * dt;
-    if (fx && fx.ribbon) { path.unshift([x, y, ribbonD, on]); while (path.length && ribbonD - path[path.length - 1][2] > 3.2) path.pop(); } else path.length = 0;
+    if (fx && fx.ribbon) { path.unshift([x, y, ribbonD, on]); while (path.length && ribbonD - path[path.length - 1][2] > TAIL) path.pop(); } else path.length = 0;
     if (fx && on && (wakeT -= dt) <= 0) {
       wakeT = fx.every * (reduced ? 2.5 : 1) * clamp(19 / Math.max(speed, 12), 0.7, 1.4);
-      if (wake.length < 46) wake.push({ name: fx.sprites[Math.floor(Math.random() * fx.sprites.length)], x: x + (Math.random() - 0.5) * fx.spread, y: y + 0.12 + Math.random() * 0.5, z: z0 - 0.05, vx: (Math.random() - 0.5) * fx.spread * 1.8, vy: Math.random() * fx.up, g: fx.fall, vz: -(1.1 + Math.random() * 1.5), life: 0, ttl: fx.ttl * (0.75 + Math.random() * 0.5), k: fx.size * (0.75 + Math.random() * 0.5), rot: fx.spin ? Math.random() * 6 : 0, spin: (Math.random() - 0.5) * 2 * fx.spin, tw: fx.twinkle });
+      if (wake.length < 46) wake.push({ name: fx.sprites[Math.floor(Math.random() * fx.sprites.length)], x: x + (Math.random() - 0.5) * fx.spread * TR.spread, y: y + 0.05 + Math.random() * 0.4 * TR.lift, z: z0 - 0.08, vx: (Math.random() - 0.5) * fx.spread * 1.8 * TR.spread, vy: Math.random() * fx.up * TR.lift, g: fx.fall * TR.lift, vz: -(1.1 + Math.random() * 1.5) * TR.drift, life: 0, ttl: fx.ttl * (0.75 + Math.random() * 0.5) * TR.life, k: fx.size * (0.75 + Math.random() * 0.5) * TR.size, rot: fx.spin ? Math.random() * 6 : 0, spin: (Math.random() - 0.5) * 2 * fx.spin, tw: fx.twinkle });
     }
     wake = wake.filter(p => (p.life += dt) < p.ttl); for (const p of wake) { p.x += p.vx * dt; p.y = Math.max(0.05, p.y + p.vy * dt); p.vy -= p.g * dt; p.z += p.vz * dt; p.rot += p.spin * dt; }
   }
   function ribbon(z0) {
     const fx = look.trail && look.trail.fx; if (!fx || !fx.ribbon || path.length < 2) return;
-    const n = fx.ribbon.length, w = 0.84 / n;
+    const n = fx.ribbon.length, w = 0.84 * TR.ribbon / n;
     for (let i = 0; i < path.length - 1; i++) {
       const [xa, ya, da, on] = path[i], [xb, yb, db] = path[i + 1], za = z0 - (ribbonD - da), zb = z0 - (ribbonD - db); if (!on || zb < -2.9) continue;
-      const a = S(za), b = S(zb); c.globalAlpha = 0.9 * clamp(1 - (ribbonD - db) / 3.2, 0, 1);
+      const a = S(za), b = S(zb); c.globalAlpha = 0.8 * clamp(1 - (ribbonD - db) / TAIL, 0, 1);
       for (let k = 0; k < n; k++) { const l = (k - n / 2) * w, r = l + w + 0.006; c.fillStyle = fx.ribbon[k]; c.beginPath(); c.moveTo(PX(xa + l, za, a), PY(ya + 0.02, a)); c.lineTo(PX(xa + r, za, a), PY(ya + 0.02, a)); c.lineTo(PX(xb + r, zb, b), PY(yb + 0.02, b) + 0.7); c.lineTo(PX(xb + l, zb, b), PY(yb + 0.02, b) + 0.7); c.fill(); }
     }
     c.globalAlpha = 1;

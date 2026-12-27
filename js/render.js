@@ -11,7 +11,7 @@ DD.Renderer = function (canvas, art, cfg) {
   let W = 0, H = 0, U = 0, dpr = 1, horizon = 0, ground = 0, bend = 0, camX = 0, camY = 0, shake = 0, scroll = 0;
   let fogAmt = 0, chaseAmt = 0, cartX = 0, cartAmt = 0, stars = [];
   let under = null, veil = 0, veilColor = '', dive = 0;             // under: the mine you are in, if any
-  let props = [], propZ = 0, rng = Rng(5), parts = [], motes = [], last = { area: 0, prev: 0, t: 1 }, hero = {}, reduced = false;
+  let rideAmt = 0, windT = 0, windDir = 0, props = [], propZ = 0, rng = Rng(5), parts = [], motes = [], last = { area: 0, prev: 0, t: 1 }, hero = {}, reduced = false;
   R.setReduced = v => { reduced = v; };
   R.resize = () => {
     dpr = Math.min(window.devicePixelRatio || 1, 2); W = canvas.clientWidth; H = canvas.clientHeight;
@@ -28,7 +28,7 @@ DD.Renderer = function (canvas, art, cfg) {
   R.reset = (dist, seed) => {
     rng = Rng(seed || 5); props = []; parts = []; wake = []; path = []; propZ = dist - 2; motes = [];
     const a = Math.floor(dist / cfg.areaLength) % cfg.areas.length; last = { area: a, prev: a, t: 1 };
-    hero = { squash: 0, react: null, reactT: 0, stars: 0, lean: 0 }; fogAmt = chaseAmt = cartAmt = cartX = 0; under = null; veil = dive = 0;
+    hero = { squash: 0, react: null, reactT: 0, stars: 0, lean: 0 }; fogAmt = chaseAmt = cartAmt = cartX = 0; under = null; veil = dive = rideAmt = windT = 0;
     stars = Array.from({ length: 34 }, () => [rng.next(), rng.next(), rng.range(0.8, 2.2), rng.next() * 6.28]);
     for (let i = 0; i < 15; i++) motes.push({ x: rng.next(), y: rng.next() * 0.8, s: rng.range(0.4, 1.1), p: rng.next() * 6.28 });
   };
@@ -224,6 +224,7 @@ DD.Renderer = function (canvas, art, cfg) {
   R.react = (name, t) => { hero.react = name; hero.reactT = t; };
   R.shake = v => { if (!reduced) shake = Math.max(shake, v); };
   R.squash = v => { hero.squash = v; };
+  R.wind = (dir, t) => { windDir = dir; windT = t; };               // streaks across the screen in the direction the gust will push
   R.areaChanged = i => { last = { area: i, prev: last.area, t: 0 }; };
   R.setUnder = (mine, dist) => {                                   // cut to the other world behind a short veil, with the camera sinking or rising
     under = mine; const i = placeAt(dist); last = { area: i, prev: i, t: 1 }; props = []; parts = []; wake = []; path = []; propZ = dist - 2; fogAmt = chaseAmt = cartAmt = 0;
@@ -237,30 +238,49 @@ DD.Renderer = function (canvas, art, cfg) {
     hero.lean = lerp(hero.lean, p.laneT < 1 ? (p.lane - 1 - p.x) * 0.24 : 0, 1 - Math.exp(-dt * 16)); o.rot = hero.lean;
     if (g.state !== 'run') {
       const f = p.falling;
-      if (g.cause === 'hole') { name = 'koro_scared_0'; k = Math.max(0.05, 1 - f * 1.1); y = f < 0.25 ? 0.35 * Math.sin(f * 12.6) : -Math.max(0, f - 0.25) * 0.5; o.a = 1 - Math.max(0, f - 0.6) * 2.5; }
+      if (g.cause === 'hole' || g.cause === 'water') { name = 'koro_scared_0'; k = Math.max(0.05, 1 - f * 1.1); y = f < 0.25 ? 0.35 * Math.sin(f * 12.6) : -Math.max(0, f - 0.25) * 0.5; o.a = 1 - Math.max(0, f - 0.6) * 2.5; }
       else { name = 'koro_hit_0'; y = p.y + Math.max(0, Math.sin(Math.min(1, f * 2.6) * Math.PI) * 0.6); o.rot = Math.sin(f * 24) * 0.09 * Math.max(0, 1 - f); }
     } else if (p.glide > 0) { name = 'koro_glide_' + (Math.floor(t * 4) & 1); o.rot += Math.sin(t * 3) * 0.07; y += Math.sin(t * 4) * 0.06; }
     else if (p.slideT > 0 && p.y - floor < 0.4) name = 'koro_slide_' + (Math.floor(g.dist * 1.7) & 3);
     else if (p.airT >= 0) name = p.airT < 0.55 ? 'koro_jump_0' : 'koro_fall_0';
     else if (hero.reactT > 0 && hero.react) name = hero.react + '_' + (Math.floor(t * 9) & 1);
     else name = 'koro_run_' + (Math.floor(g.dist * 2.15) & 7);
+    rideAmt = lerp(rideAmt, p.ride > 0 && p.glide <= 0 && g.state === 'run' ? 1 : 0, 1 - Math.exp(-dt * 14)); const on = rideAmt > 0.04, low = p.slideT > 0 && p.y - floor < 0.4;
+    if (on && !low && p.airT < 0) name = 'koro_run_2';               // standing on Pim's shell rather than running
     trail(dt, p.x, Math.max(0, y), 0, g.speed, g.state === 'run'); ribbon(0);
     shadow(p.x, Math.max(0, y - floor), 0, 0.85 * k, floor);
     const blink = p.invuln > 0 && g.state === 'run' && p.boost <= 0 && Math.floor(t * 14) & 1; if (blink) o.a = 0.45;
     if (p.boost > 0) for (let i = 3; i > 0; i--) at(name, p.x - hero.lean * i * 0.2, y, i * 0.42, k, { a: 0.2 });
     if (p.glide > 0) at('puff_big', p.x + Math.sin(t * 3) * 0.05, y + 0.92, 0.01, 1.15, { rot: Math.sin(t * 3) * 0.09 });
-    heroAt(name, p.x, y, 0, k, o);
+    if (on) {
+      const w = p.ride > 0 && p.ride < 2 && Math.floor(t * 9) & 1 ? 0.55 : 1, sy = low ? 0.72 : 1; heroAt(name, p.x, y + (low ? 0.42 : 0.72) * rideAmt + Math.sin(t * 15) * 0.015, 0, k * 0.94, o);
+      at('pim_ride_' + (Math.floor(g.dist * 0.9) & 1), p.x, y - (1 - rideAmt) * 0.4, -0.02, 0.8 * (0.6 + 0.4 * rideAmt), { a: w * rideAmt * (o.a === undefined ? 1 : o.a), sy, rot: hero.lean * 0.7 });
+    } else heroAt(name, p.x, y, 0, k, o);
+    if (p.stomp) { c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineCap = 'round'; c.lineWidth = Math.max(2, U * 0.05); for (const q of [-0.36, 0, 0.36]) { c.beginPath(); c.moveTo(PX(p.x + q, 0, 1), PY(y + 1.25, 1)); c.lineTo(PX(p.x + q, 0, 1), PY(y + 1.85 - Math.abs(q), 1)); c.stroke(); } }
     if (p.shield && g.state === 'run') { const s = PX(p.x, 0, 1); spr('fx_shield', s, PY(y + 0.58, 1), U * 1.5 * (1 + Math.sin(t * 5) * 0.03), { mid: true, a: 0.9 }); }
     if (p.magnet > 0 && g.state === 'run') { c.strokeStyle = 'rgba(247,140,170,.55)'; c.lineWidth = 3; for (let i = 0; i < 2; i++) { const q = (t * 1.1 + i / 2) % 1; c.globalAlpha = q; c.beginPath(); c.ellipse(PX(p.x, 0, 1), PY(floor + 0.05, 1), U * 1.5 * (1 - q), U * 0.45 * (1 - q), 0, 0, 7); c.stroke(); } c.globalAlpha = 1; }
-    if (g.state !== 'run' && g.cause !== 'hole') for (let i = 0; i < 4; i++) { const q = t * 5 + i * 1.57; spr('fx_spark', PX(p.x, 0, 1) + Math.cos(q) * U * 0.42, PY(y + 1.24, 1) + Math.sin(q) * U * 0.1, U * 0.2, { mid: true }); }
+    if (g.state !== 'run' && g.cause !== 'hole' && g.cause !== 'water') for (let i = 0; i < 4; i++) { const q = t * 5 + i * 1.57; spr('fx_spark', PX(p.x, 0, 1) + Math.cos(q) * U * 0.42, PY(y + 1.24, 1) + Math.sin(q) * U * 0.1, U * 0.2, { mid: true }); }
   }
 
   function drawObstacle(o, dist, speed) {
+    if (o.kind === 'ford') return redRail(o, o.z - dist);
     if (o.kind === 'acorn') return drawAcorn(o, o.z - dist, speed);
     if (o.kind === 'mouth') return drawMouth(o, o.z - dist);
     const z = (o.kind === 'roller' || o.kind === 'cart') && o.z > dist ? (o.z - dist) * 1.7 : o.z - dist,      // rollers close in faster, but still arrive exactly on their row
       area = places[o.area].id, h = o.y, a = Math.min((cfg.viewDistance - z) / 10, z < -0.4 ? 1 + (z + 0.4) * 0.9 : 1), t = R.clock;
     if (a <= 0) return;
+    if (o.kind === 'rootLow' || o.kind === 'rootHigh') {             // one arm for the whole row: it hovers, then picks a height well before you arrive
+      if (o.row.cells.indexOf(o.kind) !== o.lane && o.lane !== 0) return; const low = o.kind === 'rootLow', q = clamp((z / speed - 0.75) / 0.35, 0, 1), up = clamp((38 - z) / 10, 0.05, 1);
+      for (const x of [-1, 0, 1]) shadow(x, 0, z, 1.2, 0); const arm = low ? 'ob_root_low' : 'ob_root_high'; return at(art[arm + '_' + area] ? arm + '_' + area : arm, 0, low ? q * 0.55 : 0, z, 1, { a, sy: low ? up : up * (1 - q * 0.22 * (0.6 + 0.4 * Math.sin(t * 9))) });
+    }
+    if (o.kind === 'spore') {
+      const open = o.open ? clamp((R.clock - (o.seen || (o.seen = R.clock))) / 0.28, 0, 1) : 0; shadow(o.x, 0, z, 1.0, 0); at('ob_spore', o.x, 0, z, 1, { a, rot: open ? 0 : Math.sin(t * 13 + o.id) * 0.02 });
+      if (open) at('fx_spore', o.x, 0.62 + (1 - open) * 0.3, z - 0.02, 0.4 + open * 0.48 + Math.sin(t * 5 + o.id) * 0.02, { a: a * open * 0.93 }); return;
+    }
+    if (o.kind === 'crosser') {
+      const s = S(z); if (z / speed > 0.35) spr('fx_warning', PX(o.lane - 1, z, s), PY(0, s), U * 1.02 * s * (1 + Math.sin(t * 12) * 0.05), { mid: true, a: Math.min(a, (3 - z / speed) * 1.5) });
+      const moving = Math.abs(o.x - (o.lane - 1)) > 0.01; if (Math.abs(o.x) > 9) return; shadow(o.x, 0, z, 1.15, 0); const cr = 'ob_crosser_' + (moving ? Math.floor(t * 12) & 1 : 0); return at(art[cr + '_' + area] ? cr + '_' + area : cr, o.x, moving ? Math.abs(Math.sin(t * 15)) * 0.03 : 0, z, 0.98, { a, rot: moving ? -o.side * 0.05 : 0 });
+    }
     if (o.kind === 'hole') return at('ob_hole', o.x, -0.12, z, 1, { a });
     shadow(o.x, 0, z, o.kind === 'thistle' || o.kind === 'roller' ? 0.8 : 1.1, h);
     if (o.kind === 'cart') return at('ob_cart_' + (Math.floor(t * 14 + o.id) & 1), o.x, Math.abs(Math.sin(t * 17 + o.id)) * 0.03, z, 1, { a });
@@ -268,6 +288,59 @@ DD.Renderer = function (canvas, art, cfg) {
     if (o.kind === 'thistle') return at('ob_thistle_' + (Math.floor(t * 12) & 3), o.x, 0, z, 0.86, { a, rot: 0 });
     if (o.kind === 'grumble') { const up = clamp((26 - z) / 7, 0.12, 1), e = up + Math.sin(up * Math.PI) * 0.18; return at('ob_grumble_' + (Math.floor(t * 3) & 1), o.x, 0, z, 1.05, { a, sy: Math.min(1.12, e) }); }
     at(`ob_${o.kind}_${area}`, o.x, h, z, 1, { a });
+    if (o.kind === 'crack' && z > 0.5 && z < (o.nth > 1 ? speed * 0.55 : 20)) {      // a bobbing arrow: come down here. In a line, only the next one has it
+      const q = S(z), X = PX(o.x, z, q), Y = PY(h + 1.0 + Math.sin(t * 7) * 0.08, q), w = U * 0.2 * q; c.globalAlpha = Math.min(1, (20 - z) / 4); c.lineJoin = c.lineCap = 'round';
+      for (const [lw, col] of [[0.17, '#5B3A3E'], [0.09, '#FFD766']]) { c.lineWidth = U * lw * q; c.strokeStyle = col; c.beginPath(); c.moveTo(X - w, Y - w * 0.7); c.lineTo(X, Y + w * 0.3); c.lineTo(X + w, Y - w * 0.7); c.stroke(); } c.globalAlpha = 1;
+    }
+  }
+  function flat(x0, x1, z0, z1, fill, a) { const n = Math.max(z0, -2.9); if (z1 <= n) return; c.globalAlpha = clamp(a, 0, 1); quad(x0, x1, n, z1, fill); c.globalAlpha = 1; }
+  /* The river over the road, in short slices so that it follows the bends. On the left it runs into the brook. */
+  function drawRiver(w, dist) {
+    const A = places[w.area], from = Math.max(w.z0 - dist, -2.9), to = Math.min(w.z1 - dist, cfg.viewDistance), left = -(A.waterFrom + 0.5), t = R.clock;
+    const right = z => 2.02 + Math.sin(z * 0.42) * 0.12, fade = z => clamp((cfg.viewDistance - z) / 26, 0, 1);
+    const shape = (z0, z1, grow, fill) => { const a = S(z0), b = S(z1); c.globalAlpha = fade(z1); c.fillStyle = fill; c.beginPath(); c.moveTo(PX(left, z0, a), PY(0, a) + 0.8); c.lineTo(PX(right(z0 + dist) + grow, z0, a), PY(0, a) + 0.8); c.lineTo(PX(right(z1 + dist) + grow, z1, b), PY(0, b)); c.lineTo(PX(left, z1, b), PY(0, b)); c.fill(); };
+    const cuts = [from]; for (let q = Math.floor((from + dist) / 2 + 1) * 2 - dist; q < to; q += 2) if (q - cuts[cuts.length - 1] > 0.05) cuts.push(q); cuts.push(to);
+    if (w.z1 - dist < cfg.viewDistance) shape(to, to + 0.3, 0.18, A.bank); if (w.z0 - dist > -2.6) shape(from - 0.3, from, 0.18, A.bank);
+    for (let i = cuts.length - 2; i >= 0; i--) { shape(cuts[i], cuts[i + 1], 0.18, A.bank); shape(cuts[i], cuts[i + 1], 0, A.water); }
+    c.strokeStyle = A.waterLight; c.lineCap = 'round';
+    for (let i = Math.floor((from + dist) / 1.5); i * 1.5 - dist < Math.min(to, 44); i++) {                                  // ripples drifting downstream
+      const z = i * 1.5 - dist + 0.6; if (z < from + 0.2 || z > to - 0.2) continue; const q = (i * 0.381 + t * 0.13) % 1, x = lerp(left + 0.3, 1.45, q), s = S(z);
+      c.globalAlpha = Math.sin(q * Math.PI) * 0.9; c.lineWidth = Math.max(1, U * 0.038 * s); c.beginPath(); c.moveTo(PX(x, z, s), PY(0, s)); c.quadraticCurveTo(PX(x + 0.22, z, s), PY(0.06, s), PX(x + 0.45, z, s), PY(0, s)); c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
+  /* A long raft: log sections roped together, each bobbing a little on its own. */
+  function drawRaft(r, dist) {
+    const A = places[cfg.areas.findIndex(q => q.waterTo > 0)], n = Math.max(1, Math.round((r.z1 - r.z0) / 2.6)), len = (r.z1 - r.z0) / n, W2 = 0.46;
+    for (let i = n - 1; i >= 0; i--) {
+      const z0 = Math.max(r.z0 + i * len + 0.09 - dist, -2.8), z1 = r.z0 + (i + 1) * len - 0.09 - dist; if (z1 <= -2.7 || z0 > cfg.viewDistance - 4) continue;
+      const a = S(z0), b = S(z1), y = 0.03 + Math.sin(R.clock * 2.3 + i * 1.9 + r.id) * 0.018, L = x => [PX(r.x + x, z0, a), PY(y, a), PX(r.x + x, z1, b), PY(y, b)], [l0, t0, l1, t1] = L(-W2), [r0, , r1] = L(W2), g0 = PY(-0.1, a), line = Math.max(1, U * 0.034 * a);
+      c.globalAlpha = clamp((cfg.viewDistance - z1) / 26, 0, 1); c.lineCap = c.lineJoin = 'round';
+      c.strokeStyle = A.waterLight; c.lineWidth = line * 3.4; c.beginPath(); c.moveTo(l1, t1); c.lineTo(l0, g0); c.lineTo(r0, g0); c.lineTo(r1, t1); c.stroke();
+      face([l0, g0, r0, g0, r0, t0, l0, t0], '#B87F4C');
+      for (let k = 0; k < 4; k++) { const p0 = L(-W2 + k * W2 / 2), p1 = L(-W2 + (k + 1) * W2 / 2); face([p0[0], p0[1], p1[0], p1[1], p1[2], p1[3], p0[2], p0[3]], (k + i) % 2 ? '#DDA76C' : '#CE935A'); }
+      c.strokeStyle = '#5C3E3A'; c.lineWidth = line; c.strokeRect(l0, t0, r0 - l0, g0 - t0); c.beginPath(); c.moveTo(l0, t0); c.lineTo(l1, t1); c.lineTo(r1, t1); c.lineTo(r0, t0); c.stroke();
+      if (i === n - 1 && !r.rescue) { const za = lerp(z0, z1, Math.max(0, 1 - 0.8 / (z1 - z0))), q = S(za), e = [PX(r.x - W2, za, q), PY(y, q), PX(r.x + W2, za, q)]; face([e[0], e[1], e[2], e[1], r1, t1, l1, t1], '#FFD766'); c.beginPath(); c.moveTo(e[0], e[1]); c.lineTo(e[2], e[1]); c.stroke(); }      // yellow edge: jump from here
+      if (z0 < 34) {
+        c.globalAlpha *= 0.55; c.lineWidth = line * 0.7; c.beginPath(); for (const x of [-W2 / 2, 0, W2 / 2]) { const q = L(x); c.moveTo(q[0], q[1]); c.lineTo(q[2], q[3]); } c.stroke(); c.globalAlpha = 1;
+        for (const q of [0.2, 0.8]) { const z = lerp(z0, z1, q), s = S(z), x0 = PX(r.x - W2, z, s), x1 = PX(r.x + W2, z, s), Y = PY(y + 0.015, s); c.strokeStyle = '#5C3E3A'; c.lineWidth = U * 0.1 * s; c.beginPath(); c.moveTo(x0, Y); c.lineTo(x1, Y); c.stroke(); c.strokeStyle = '#FFF6E6'; c.lineWidth = U * 0.055 * s; c.beginPath(); c.moveTo(x0, Y); c.lineTo(x1, Y); c.stroke(); }
+      }
+    }
+    c.globalAlpha = 1;
+  }
+  function redRail(o, z) { const near = Math.max(1.2, z - 34); if (z > 60) return; const a = 0.3 + 0.22 * Math.sin(R.clock * 9); for (const q of [-0.22, 0.22]) flat(o.x + q - 0.055, o.x + q + 0.055, near, z + o.signal, '#E5493A', a + 0.3); flat(o.x - 0.46, o.x + 0.46, near, z + o.signal, '#E5493A', a * 0.55); }
+  /* Things that carry you up: a spring cap and a column of wind. Both are teal, the colour that means "up" on the ramps. */
+  function drawLift(L, dist) {
+    const z = L.z - dist, t = R.clock, a = Math.min((cfg.viewDistance - z) / 10, z < -0.6 ? 1 + (z + 0.6) * 0.8 : 1); if (a <= 0 && L.kind === 'spring') return;
+    if (L.kind === 'spring') { const q = L.hit ? clamp((R.clock - (L.seen || (L.seen = R.clock))) * 3, 0, 1) : 1, sy = 1 + (q < 1 ? Math.sin(q * 16) * 0.35 * (1 - q) : Math.sin(t * 4 + L.id) * 0.04); shadow(L.x, 0, z, 1.1, 0); return at('lift_spring', L.x, 0, z, 0.95, { a, sy }); }
+    if (a > 0) at('lift_draft', L.x, -0.2, z, 0.95, { a });
+    c.lineCap = 'round';
+    for (let k = 0; k < 15; k++) {                                  // rings climbing the column, and leaves going round with them
+      const q = (t * 0.75 + k * 0.0667) % 1, rz = lerp(z, L.z1 - dist, (k * 0.382) % 1); if (rz < -1.6 || rz > cfg.viewDistance - 8) continue;
+      const s = S(rz), y = q * 2.6, w = U * (0.3 + 0.14 * q) * s, X = PX(L.x, rz, s), Y = PY(y, s); c.globalAlpha = Math.sin(q * Math.PI) * 0.85;
+      c.strokeStyle = k % 3 ? '#FFFFFF' : '#58CFC0'; c.lineWidth = Math.max(1.2, U * 0.05 * s); c.beginPath(); c.ellipse(X, Y, w, w * 0.3, 0, 0.3 + q * 4, 3.9 + q * 4); c.stroke(); c.globalAlpha = 1;
+      if (k % 5 === 0) spr('fx_leaf', X + Math.cos(t * 6 + k) * w, Y, U * 0.2 * s, { mid: true, rot: t * 5 + k, a: Math.sin(q * Math.PI) });
+    }
   }
   /* The doorway down. A glowing path on the road leads into it, so it reads as somewhere to go. */
   function drawMouth(o, z) {
@@ -290,7 +363,7 @@ DD.Renderer = function (canvas, art, cfg) {
     const X = PX(it.x, z, s), Y = PY(it.y + bob + drop, s);
     if (it.kind === 'coin') spr('coin_' + (Math.floor(t * 8 + it.z * 0.6) & 3), X, Y, U * 0.42 * s, { mid: true, a });
     else if (cfgPower[it.kind]) spr('power_' + it.kind, X, Y, U * 0.86 * s * (1 + Math.sin(t * 6) * 0.05), { mid: true, a });
-    else spr('food_' + it.kind, X, Y, U * (it.kind === 'ticket' ? 0.95 : 0.62) * s, { mid: true, a, rot: Math.sin(t * 3 + it.z) * 0.15 });
+    else spr('food_' + it.kind, X, Y, U * (it.kind === 'ticket' ? 0.95 : it.kind === 'stamp' ? 0.52 : 0.62) * s, { mid: true, a, rot: Math.sin(t * 3 + it.z) * 0.15 });
   }
   const cfgPower = { glide: 1, magnet: 1, shield: 1, boost: 1 };
 
@@ -315,10 +388,12 @@ DD.Renderer = function (canvas, art, cfg) {
     if (under && under.z1 - dist < cfg.viewDistance) list.push([under.z1 - dist, 7, null]);
     if (!menu) {
       deckSlices(g, dist, list);
-      for (const o of g.obstacles) if (o.z - dist < far) list.push([o.z - dist + (o.kind === 'hole' ? 0.6 : 0), 1, o]);
+      for (const o of g.obstacles) if (o.z - dist < far) list.push([o.z - dist + ({ hole: 0.6, ford: 1.6 }[o.kind] || 0), 1, o]);
+      for (const w of g.rivers) if (w.z0 - dist < cfg.viewDistance) list.push([w.z1 - dist + 1.3, 9, w]);
+      for (const L of g.lifts) if (L.z - dist < far) list.push([Math.max(L.z - dist, Math.min(L.z1 - dist, 0.1)), 8, L]);
       for (const i of g.items) if (i.z - dist < far) list.push([i.z - dist, 2, i]);
     }
-    list.push([menu ? MENU_Z : g.cause === 'hole' ? 0.35 : 0, 3, null]);
+    list.push([menu ? MENU_Z : g.cause === 'hole' || g.cause === 'water' ? 0.35 : 0, 3, null]);
     const cartZ = 13 + (1 - cartAmt) * 60, fogZ = Math.max(24, g.speed * 1.15);
     if (cartAmt > 0.04 && !menu) { cartX = lerp(cartX, g.routeX(dist + cartZ), 1 - Math.exp(-dt * 14)); list.push([cartZ, 4, null]); }
     if (fogAmt > 0.02) list.push([fogZ, 5, null]);
@@ -333,6 +408,8 @@ DD.Renderer = function (canvas, art, cfg) {
       else if (kind === 4) { shadow(cartX, 0, z, 1.2); at('ev_cart_' + (Math.floor(R.clock * 7) & 1), cartX, Math.abs(Math.sin(R.clock * 14)) * 0.05, z, 0.95, { rot: (g.routeX(dist + z + 2) - cartX) * 0.12 }); }
       else if (kind === 5) fogBank(z);
       else if (kind === 6) { if (e.z0 < far) drawDeck(e); }
+      else if (kind === 9) { drawRiver(e, dist); for (const r of g.rafts) drawRaft(r, dist); }
+      else if (kind === 8) drawLift(e, dist);
       else if (kind === 7) { const q = S(z), y1 = PY(0, q); c.globalAlpha = clamp((cfg.viewDistance - z) / 14, 0, 1); c.fillStyle = '#54497A'; c.fillRect(-20, y1 - U * 3.5 * q, W + 40, U * 3.5 * q); c.globalAlpha = 1; at('mine_exit', 0, 0, z, 1.02, { a: clamp((cfg.viewDistance - z) / 14, 0, 1) }); }
       else if (menu) drawMenuHero(dt); else drawHero(g, dt);
     }
@@ -347,6 +424,11 @@ DD.Renderer = function (canvas, art, cfg) {
     }
     const rush = !run || menu || reduced ? 0 : g.p.boost > 0 ? 1 : clamp((g.speed - 21) / 15, 0, 0.75);      // speed lines fade in as the run gets fast
     if (rush > 0.03) { c.strokeStyle = `rgba(255,255,255,${0.5 * rush})`; c.lineWidth = 3; c.lineCap = 'round'; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28 + R.clock * 3 % 0.5, r0 = Math.max(W, H) * (0.36 + (R.clock * 2 + i * 0.37) % 1 * 0.3); c.beginPath(); c.moveTo(W / 2 + Math.cos(a) * r0, H * 0.5 + Math.sin(a) * r0); c.lineTo(W / 2 + Math.cos(a) * (r0 + 60), H * 0.5 + Math.sin(a) * (r0 + 60)); c.stroke(); } }
+    if (windT > 0 && run && !menu) {
+      windT -= dt; const k = Math.min(1, windT * 3) * 0.8; c.lineCap = 'round';
+      for (let i = 0; i < 13; i++) { const q = (R.clock * (1.5 + i % 3 * 0.35) + i * 0.29) % 1, x = windDir > 0 ? lerp(-0.3, 1.1, q) * W : lerp(1.3, -0.1, q) * W, y = H * (0.3 + (i * 0.618 % 1) * 0.55), l = W * 0.2 * windDir; c.globalAlpha = Math.sin(q * Math.PI) * k; c.strokeStyle = i % 4 ? '#FFFFFF' : '#58CFC0'; c.lineWidth = 3 + i % 3; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l * 0.5, y - 12, x + l, y); c.stroke(); if (i % 3 === 0) { c.globalAlpha = 1; spr('fx_leaf', x + l, y, U * 0.2, { mid: true, rot: R.clock * 7 + i, a: Math.sin(q * Math.PI) * k }); } }
+      c.globalAlpha = 1;
+    }
     foreground(dist);
     if (chaseAmt > 0.02 && !menu) {
       const w = Math.min(W * 1.02, U * 4.4), y = H + w * (0.5 - 0.31 * chaseAmt) + Math.sin(R.clock * 6.5) * w * 0.012, v = c.createRadialGradient(W / 2, H * 0.5, H * 0.3, W / 2, H * 0.5, H * 0.72);

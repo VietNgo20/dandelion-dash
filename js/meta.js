@@ -6,7 +6,7 @@ const pad = n => String(n).padStart(2, '0');
 const dayKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;                    // the player's own midnight
 const weekKey = d => dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7));     // the Monday of that week
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
-const RARITIES = ['common', 'rare', 'epic', 'legendary'], STATS = ['metres', 'coins', 'jumps', 'rolls', 'events', 'powers', 'snacks', 'gates', 'longest'];
+const RARITIES = ['common', 'rare', 'epic', 'legendary'], STATS = ['metres', 'coins', 'jumps', 'rolls', 'events', 'powers', 'snacks', 'gates', 'smashes', 'rides', 'lifts', 'mines', 'tests', 'longest', 'combo'], BEST = ['longest', 'combo'];      // BEST: the best single run counts, not the total
 
 root.DD.Meta = function (save, M, { now = () => new Date(), random = Math.random } = {}) {
   const T = this, s = save.meta = Object.assign({ own: {}, worn: {}, tickets: M.gacha.startTickets, shards: 0, dry: 0, pulls: 0, day: { key: '', list: [], bonus: false }, week: { key: '', list: [] }, xp: 0, claimed: 0 }, save.meta);
@@ -52,12 +52,13 @@ root.DD.Meta = function (save, M, { now = () => new Date(), random = Math.random
 
   // ----- quests -----
   const need = q => defs[q.set].find(d => d.id === q.id);
-  function choose(set, key, n) {
-    const rng = root.DD.Rng(hash(set + key)), left = defs[set].slice(), list = [];
+  function choose(set, key, n, skip = []) {                          // the first one always comes from the newer moves
+    const rng = root.DD.Rng(hash(set + key)), left = defs[set].filter(d => !skip.includes(d.id)), list = [], first = left.filter(d => d.fresh);
+    if (n > 0 && first.length) { const d = first[rng.int(first.length)]; left.splice(left.indexOf(d), 1); list.push({ set, id: d.id, have: 0, claimed: false }); }
     while (list.length < n && left.length) list.push({ set, id: left.splice(rng.int(left.length), 1)[0].id, have: 0, claimed: false });
     return list;
   }
-  const amount = q => { const d = need(q); return Math.min(d.goal, d.stat === 'longest' ? Math.max(q.have, run.longest) : q.have + run[d.stat]); };
+  const amount = q => { const d = need(q); return Math.min(d.goal, BEST.includes(d.stat) ? Math.max(q.have, run[d.stat]) : q.have + run[d.stat]); };
   T.quest = q => { const d = need(q), have = Math.floor(amount(q)); return { text: d.text.replace('{n}', d.goal.toLocaleString('en-US')), goal: d.goal, have, done: have >= d.goal, claimed: q.claimed, reward: M.quests[q.set === 'day' ? 'dailyReward' : 'weeklyReward'] }; };
   function settle(set) {                                           // new day or week: hand over anything finished but not collected
     let n = 0; for (const q of s[set].list) if (need(q) && !q.claimed && T.quest(q).done) { T.claim(q); n++; } return n;
@@ -67,6 +68,10 @@ root.DD.Meta = function (save, M, { now = () => new Date(), random = Math.random
     const d = now(), dk = dayKey(d), wk = weekKey(d); let paid = 0;
     if (dk > s.day.key) { paid += settle('day'); s.day = { key: dk, list: choose('day', dk, M.quests.perDay), bonus: false }; }
     if (wk > s.week.key) { paid += settle('week'); s.week = { key: wk, list: choose('week', wk, M.quests.perWeek) }; }
+    if (s.questVersion !== M.quests.version) {                       // the list of quests was updated: finished ones are paid, started ones stay, untouched ones are drawn again, and a set without a fresh one gets one extra
+      for (const set of ['day', 'week']) { paid += settle(set); const keep = s[set].list.filter(q => need(q) && (q.claimed || q.have > 0)); s[set].list = keep.concat(choose(set, s[set].key + 'v' + M.quests.version, Math.max(M.quests[set === 'day' ? 'perDay' : 'perWeek'] - keep.length, keep.some(q => need(q).fresh) ? 0 : 1), keep.map(q => q.id))); }
+      s.questVersion = M.quests.version;
+    }
     for (const set of ['day', 'week']) s[set].list = s[set].list.filter(need);                                 // a quest removed from meta.json
     return paid;
   };
@@ -82,6 +87,7 @@ root.DD.Meta = function (save, M, { now = () => new Date(), random = Math.random
   // ----- what happens during a run -----
   T.startRun = fresh;
   T.count = (stat, n = 1) => { run[stat] += n; };
+  T.best = (stat, n) => { run[stat] = Math.max(run[stat], n); };
   T.travelled = m => { run.metres = run.longest = m; };
   T.justDone = () => { for (const q of [...s.day.list, ...s.week.list]) if (!q.told && !q.claimed && T.quest(q).done) { q.told = true; return T.quest(q); } return null; };
   T.endRun = () => { for (const q of [...s.day.list, ...s.week.list]) q.have = amount(q); fresh(); };

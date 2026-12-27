@@ -82,7 +82,7 @@ DD.Shop = function ({ meta, save, store, audio, show, renderer, onBack }) {
     for (const q of meta.state[set].list) {
       const v = meta.quest(q), row = el('div', 'quest' + (v.claimed ? ' got' : ''), `<p>${v.text}</p><div class="meter" style="--v:${v.have / v.goal}"><i></i></div><div class="prize">${prize(v.reward).map(t => `<span>${t}</span>`).join('')}</div>`), side = el('div', 'side');
       if (v.claimed) side.textContent = 'Collected'; else if (!v.done) side.textContent = `${fmt(v.have)} / ${fmt(v.goal)}`;
-      else { const b = el('button', 'small', 'Collect'); press(b, () => { const got = meta.claim(q); if (!got) return; changed(); quests(); say((got.bonus ? 'All three done! ' : '') + '+' + prize(got).join(', +')); }, 'claim'); side.append(b); }
+      else { const b = el('button', 'small', 'Collect'); press(b, () => { const got = meta.claim(q); if (!got) return; changed(); quests(); say((got.bonus ? 'All done! ' : '') + '+' + prize(got).join(', +')); }, 'claim'); side.append(b); }
       row.append(side); f.append(row);
     }
     return f;
@@ -90,7 +90,7 @@ DD.Shop = function ({ meta, save, store, audio, show, renderer, onBack }) {
   function quests() {
     for (const b of $('pages').children) b.setAttribute('aria-selected', b.dataset.page === page);
     const box = $('page'); box.innerHTML = '';
-    if (page === 'quests') { box.append(questList('day', 'Today')); box.append(el('p', 'note', meta.state.day.bonus ? 'Bonus ticket collected. Well run!' : `Collect all three for a bonus ticket.`)); box.append(questList('week', 'This week')); }
+    if (page === 'quests') { box.append(questList('day', 'Today')); box.append(el('p', 'note', meta.state.day.bonus ? 'Bonus ticket collected. Well run!' : `Collect them all for a bonus ticket.`)); box.append(questList('week', 'This week')); }
     else pass(box);
     counts();
   }

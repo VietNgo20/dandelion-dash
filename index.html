@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dandelion Dash</title>
-<meta name="claude:search" content="Dandelion Dash is a three-lane endless runner game for phone and desktop. You swipe or use the arrow keys to steer Koro, a small pangolin in a teal scarf, past fences, carts and thistles, collecting coins and power-ups. It has a pastel storybook 2.5D look with five areas, from a brookside village to a glowing mushroom wood. Random events such as acorn storms, stampedes and chases interrupt each run. Coins and tickets open capsules with hats, outfits and running trails, and daily and weekly quests fill a free reward pass.">
+<meta name="claude:search" content="Dandelion Dash is a three-lane endless runner game for phone and desktop. You swipe or use the arrow keys to steer a small runner past fences, carts and thistles, collecting coins and power-ups. It has a pastel storybook 2.5D look with nine areas, from a brookside village to a desert, temple hills and an old clock town. Random events such as acorn storms, stampedes and chases interrupt each run. Coins and tickets open capsules with hats, outfits and running trails, and daily and weekly quests fill a free reward pass.">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="theme-color" content="#8FD3F2">
 <meta name="mobile-web-app-capable" content="yes">
@@ -56,6 +56,11 @@ dt{font-size:14px}dd{margin:0;font-size:19px;font-weight:800;font-variant-numeri
 #powers{display:flex;flex-direction:column;gap:8px;max-width:760px;margin:10px auto 0;align-items:flex-start}
 .pw{position:relative;width:62px;height:62px;border-radius:50%;border:4px solid var(--ink);background:conic-gradient(var(--sun) calc(var(--v)*360deg),#fff8 0);display:grid;place-items:center;animation:in .2s}
 .pw::before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--cream)}.pw img{position:relative;width:40px;height:40px}
+#b-ride{pointer-events:auto;position:absolute;right:max(12px,calc(50% - 380px));top:calc(env(safe-area-inset-top) + 150px);width:66px;height:66px;padding:0;border-radius:50%;border:4px solid var(--ink);background:conic-gradient(#5C8FD6 calc(var(--v,0)*360deg),#fff8 0);display:grid;place-items:center;opacity:.9}
+#b-ride::before{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--cream)}#b-ride img{position:relative;width:42px;height:42px;filter:grayscale(.75);opacity:.75}
+#b-ride.ready{opacity:1;background:var(--sun);animation:ready .7s ease-in-out infinite alternate}#b-ride.on{opacity:1;background:conic-gradient(var(--sun) calc(var(--v,0)*360deg),#fff8 0)}#b-ride.ready img,#b-ride.on img{filter:none;opacity:1}
+@keyframes ready{to{transform:scale(1.13)}}#ride-x{position:absolute;left:-14px;bottom:-8px;padding:0 8px;border-radius:12px;border:3px solid var(--ink);background:var(--sun);font-weight:800;font-size:17px}
+@media (prefers-reduced-motion:reduce){#b-ride.ready{animation:none}}
 #event{position:relative;overflow:hidden;width:min(300px,78vw);margin:10px auto 0;padding:3px 14px 9px;border-radius:18px;border:4px solid var(--ink);background:var(--cream);display:flex;justify-content:space-between;gap:10px;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;animation:in .25s}
 #event i{position:absolute;left:0;bottom:0;height:7px;width:100%;background:var(--coral);transform-origin:0 0;transform:scaleX(var(--left,1))}
 #toast{position:absolute;top:21%;left:0;right:0;text-align:center;color:#fff;opacity:0;text-shadow:0 3px 0 var(--ink),2px 0 0 var(--ink),-2px 0 0 var(--ink),0 -2px 0 var(--ink)}
@@ -141,11 +146,12 @@ dt{font-size:14px}dd{margin:0;font-size:19px;font-weight:800;font-variant-numeri
   </div>
   <div id="event" hidden><b id="ev-name"></b><span id="ev-info"></span><i></i></div>
   <div id="powers"></div>
+  <button id="b-ride" aria-label="Call Pim" disabled><img src="art/icon_ride.png" alt=""><span id="ride-x" hidden>x2</span></button>
   <div id="toast" role="status"></div>
-  <div id="hint" hidden>Swipe left or right to change lanes, up to jump, down to roll. Arrow keys work too.</div>
+  <div id="hint" hidden>Swipe left or right to change lanes, up to jump, down to roll. Jump and swipe down to smash anything with a yellow target. Fill up on stamps, then tap twice to call Pim.</div>
 </div>
 
-<section class="screen" id="scr-load"><div id="load-text">Waking Koro up</div><div class="track"><div id="bar"></div></div></section>
+<section class="screen" id="scr-load"><div id="load-text">Getting ready</div><div class="track"><div id="bar"></div></div></section>
 
 <section class="screen" id="scr-menu" hidden>
   <button class="round" id="b-settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="#5C3E3A" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h9M19 18h1"/><circle cx="15" cy="6" r="2.4"/><circle cx="9" cy="12" r="2.4"/><circle cx="16" cy="18" r="2.4"/></svg></button>
